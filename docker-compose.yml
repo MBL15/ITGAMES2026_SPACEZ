@@ -1,0 +1,25 @@
+# TrueConf Admin Bot + Web Dashboard
+# Usage:
+#   1. copy .env.example .env  and fill in credentials
+#   2. docker compose up -d --build
+#   3. open http://localhost:8080
+
+services:
+  trueconf-admin:
+    build: .
+    image: trueconf-admin-bot:latest
+    container_name: trueconf-admin-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      WEB_HOST: "0.0.0.0"
+      WEB_PORT: "8080"
+      BOT_STATE_FILE: "/app/data/bot_state.json"
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    volumes:
+      - trueconf-data:/app/data
+
+volumes:
+  trueconf-data:

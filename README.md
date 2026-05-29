@@ -22,15 +22,16 @@
 4. [Установка](#установка)
 5. [Настройка `.env`](#настройка-env)
 6. [Запуск](#запуск)
-7. [Синхронизация бота и веба](#синхронизация-бота-и-веба)
-8. [Команды бота](#команды-бота)
-9. [Веб-панель](#веб-панель)
-10. [REST API](#rest-api)
-11. [Файлы данных](#файлы-данных)
-12. [Тестирование](#тестирование)
-13. [Устранение неполадок](#устранение-неполадок)
-14. [Структура проекта](#структура-проекта)
-15. [Дополнительные документы](#дополнительные-документы)
+7. [Docker](#docker)
+8. [Синхронизация бота и веба](#синхронизация-бота-и-веба)
+9. [Команды бота](#команды-бота)
+10. [Веб-панель](#веб-панель)
+11. [REST API](#rest-api)
+12. [Файлы данных](#файлы-данных)
+13. [Тестирование](#тестирование)
+14. [Устранение неполадок](#устранение-неполадок)
+15. [Структура проекта](#структура-проекта)
+16. [Дополнительные документы](#дополнительные-документы)
 
 ---
 
@@ -251,6 +252,81 @@ Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
 ```
 
 **Не запускайте одновременно** `run.py` и `run_all.py` — получите два бота.
+
+---
+
+## Docker
+
+Один контейнер запускает **бот + веб** (`run_all.py`), состояние хранится в volume `trueconf-data`.
+
+### Требования
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) или Docker Engine + Compose (Linux)
+- Файл `.env` с учётными данными TrueConf (см. [.env.example](.env.example))
+
+### Быстрый старт
+
+```powershell
+cd D:\TrueConfProject
+copy .env.example .env
+# отредактируйте .env
+
+docker compose up -d --build
+```
+
+Панель: **http://localhost:8080**
+
+### Важно для `.env` в Docker
+
+| Переменная | В контейнере |
+|------------|----------------|
+| `WEB_HOST` | Уже `0.0.0.0` в `docker-compose.yml` |
+| `BOT_STATE_FILE` | `/app/data/bot_state.json` (volume) |
+| `TRUECONF_SERVER` | IP/хост сервера, **доступный из контейнера** |
+
+Если TrueConf Server на **этом же ПК**, а не в интернете, укажите:
+
+```env
+TRUECONF_SERVER=host.docker.internal
+```
+
+(Windows/macOS Docker Desktop). На Linux иногда нужен IP хоста, например `172.17.0.1`.
+
+Для самоподписанного SSL на стенде:
+
+```env
+TRUECONF_VERIFY_SSL=false
+```
+
+### Полезные команды
+
+```powershell
+# Логи
+docker compose logs -f
+
+# Остановка
+docker compose down
+
+# Пересборка после изменений кода
+docker compose up -d --build
+
+# Только веб (без бота) — отдельный запуск
+docker compose run --rm -p 8080:8080 trueconf-admin python run_web.py
+
+# Только бот
+docker compose run --rm trueconf-admin python run.py
+```
+
+### Файлы
+
+| Файл | Назначение |
+|------|------------|
+| `Dockerfile` | Образ Python 3.12, `run_all.py` |
+| `docker-compose.yml` | Сервис, порт 8080, volume для `data/` |
+| `requirements-docker.txt` | Зависимости без pytest |
+| `.dockerignore` | Исключает `.env`, `.venv`, `data/`, тесты |
+
+Секреты передаются только через `.env` (файл **не** копируется в образ).
 
 ---
 
@@ -515,7 +591,13 @@ cd D:\TrueConfProject
 
 ### Порт 8080 занят
 
-Смените `WEB_PORT` в `.env` или завершите процесс на порту.
+Смените `WEB_PORT` в `.env` или завершите процесс на порту. В Docker: `WEB_PORT=8081` в `.env` и `docker compose up -d`.
+
+### Docker: бот не подключается к TrueConf
+
+- Проверьте `TRUECONF_SERVER` — с контейнера должен открываться HTTPS сервера (`host.docker.internal` для локального стенда).
+- `docker compose logs -f` — ошибки WebSocket или API.
+- Убедитесь, что `.env` смонтирован (`env_file` в compose).
 
 ### Веб не синхронизируется с ботом
 
@@ -532,6 +614,9 @@ TrueConfProject/
 ├── run.py              # Только бот
 ├── run_web.py          # Только веб
 ├── run_all.py          # Бот + веб (рекомендуется)
+├── Dockerfile
+├── docker-compose.yml
+├── requirements-docker.txt
 ├── start_bot.bat
 ├── start_web.bat
 ├── start_web.ps1
