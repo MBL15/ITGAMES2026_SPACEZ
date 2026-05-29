@@ -1,25 +1,61 @@
 # TrueConf Admin Bot + Web Dashboard
-# Usage:
-#   1. copy .env.example .env  and fill in credentials
-#   2. docker compose up -d --build
-#   3. open http://localhost:8080
+#
+#   copy .env.example .env
+#   docker compose up -d --build
+#   docker compose logs -f bot
+#   open http://localhost:8080
 
 services:
-  trueconf-admin:
+  bot:
     build: .
     image: trueconf-admin-bot:latest
     container_name: trueconf-admin-bot
+    entrypoint: ["/entrypoint.sh"]
+    command: ["python", "run.py"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      BOT_STATE_FILE: /app/data/bot_state.json
+    volumes:
+      - trueconf-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  web:
+    build: .
+    image: trueconf-admin-bot:latest
+    container_name: trueconf-admin-web
+    entrypoint: ["/entrypoint.sh"]
+    command: ["python", "run_web.py"]
     restart: unless-stopped
     env_file:
       - .env
     environment:
       WEB_HOST: "0.0.0.0"
       WEB_PORT: "8080"
-      BOT_STATE_FILE: "/app/data/bot_state.json"
+      BOT_STATE_FILE: /app/data/bot_state.json
     ports:
       - "${WEB_PORT:-8080}:8080"
     volumes:
       - trueconf-data:/app/data
+    depends_on:
+      bot:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   trueconf-data:

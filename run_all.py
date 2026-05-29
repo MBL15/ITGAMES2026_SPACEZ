@@ -1,60 +1,54 @@
-"""Run messenger bot and web dashboard together: python run_all.py"""
+"""Run messenger bot and web dashboard together: python run_all.py
 
-import asyncio
+On Windows/Linux locally. For Docker prefer: docker compose up (services bot + web).
+"""
+
+from __future__ import annotations
+
 import logging
-import threading
+import subprocess
+import sys
+import time
 
-import uvicorn
-
-from bot.app import BotApplication
 from bot.logging_setup import setup_logging
-from bot.config import load_settings
-from bot.container import ApplicationContainer
 
 logger = logging.getLogger(__name__)
 
 
-def _start_web_server(settings) -> None:
-    uvicorn.run(
-        "bot.web.app:app",
-        host=settings.web_host,
-        port=settings.web_port,
-        reload=False,
-        log_level="info",
-    )
-
-
-async def _run_bot(container: ApplicationContainer) -> None:
-    await BotApplication(container).run()
-
-
 def main() -> None:
     setup_logging()
-    settings = load_settings()
-    container = ApplicationContainer(settings)
+    logger.info("Starting bot and web as separate processes (recommended for stability)")
 
-    # Share one container between web and bot (same state in memory)
-    import bot.web.app as web_app
-
-    web_app._container = container
-
-    web_thread = threading.Thread(
-        target=_start_web_server,
-        args=(settings,),
-        daemon=True,
+    web = subprocess.Popen(
+        [sys.executable, "run_web.py"],
         name="web-dashboard",
     )
-    web_thread.start()
-    logger.info(
-        "Web dashboard: http://127.0.0.1:%s  |  Bot: %s",
-        settings.web_port,
-        settings.server,
+    bot = subprocess.Popen(
+        [sys.executable, "run.py"],
+        name="messenger-bot",
     )
+    logger.info("web pid=%s | bot pid=%s", web.pid, bot.pid)
+    logger.info("Web dashboard: http://127.0.0.1:8080")
 
     try:
-        asyncio.run(_run_bot(container))
+        while True:
+            web_code = web.poll()
+            bot_code = bot.poll()
+            if web_code is not None:
+                logger.error("Web process exited with code %s", web_code)
+                bot.terminate()
+                sys.exit(web_code or 1)
+            if bot_code is not None:
+                logger.error("Bot process exited with code %s", bot_code)
+                web.terminate()
+                sys.exit(bot_code or 1)
+            time.sleep(2)
     except KeyboardInterrupt:
         logger.info("Stopped by user")
+        web.terminate()
+        bot.terminate()
+        web.wait(timeout=10)
+        bot.wait(timeout=10)
 
 
 if __name__ == "__main__":

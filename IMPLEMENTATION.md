@@ -35,7 +35,8 @@
 - `GET /api/sync` — единый снимок данных; SSE (`GET /api/events`) — обновление ~3 с
 - `bot_state.json` с блокировкой и `state_revision` — синхронизация бота и веба
 - Mobile-first CSS (grid → 1 колонка на узких экранах)
-- Запуск: `run_web.py` или `run_all.py` (рекомендуется)
+- Docker: сервисы `bot` + `web` в `docker-compose.yml`, общий volume; `entrypoint.sh` с `exec` для одного процесса на контейнер
+- Локально: `docker compose up` или `run_all.py` (два subprocess)
 
 ## Тесты
 

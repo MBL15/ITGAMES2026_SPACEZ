@@ -257,7 +257,9 @@ Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
 
 ## Docker
 
-Один контейнер запускает **бот + веб** (`run_all.py`), состояние хранится в volume `trueconf-data`.
+Два контейнера: **`bot`** (мессенджер + планировщик) и **`web`** (панель). Общий volume `trueconf-data` для `bot_state.json`.
+
+> **Важно:** `entrypoint.sh` при `docker compose` запускает **только** переданную команду (`run.py` или `run_web.py`). Раньше entrypoint всегда поднимал оба процесса — из‑за этого на общем volume два бота боролись за lock, и мессенджер не работал.
 
 ### Требования
 
@@ -271,28 +273,39 @@ cd D:\TrueConfProject
 copy .env.example .env
 # отредактируйте .env
 
+docker compose down
 docker compose up -d --build
 ```
 
 Панель: **http://localhost:8080**
 
+Проверка бота:
+
+```powershell
+docker compose logs -f bot
+```
+
+Ожидается: `Bot starting | server=...` и затем `Authenticated` / входящие события от Chatbot Connector.
+
 ### Важно для `.env` в Docker
 
 | Переменная | В контейнере |
 |------------|----------------|
-| `WEB_HOST` | Уже `0.0.0.0` в `docker-compose.yml` |
+| `WEB_HOST` | `0.0.0.0` (сервис `web`) |
 | `BOT_STATE_FILE` | `/app/data/bot_state.json` (volume) |
-| `TRUECONF_SERVER` | IP/хост сервера, **доступный из контейнера** |
+| `TRUECONF_SERVER` | Хост **доступный из контейнера** (REST и WebSocket) |
+| `TRUECONF_BOT_LOGIN` / `PASSWORD` | Обязательны для сервиса `bot` |
+| `TRUECONF_API_TOKEN` | Обязателен для `web` и `bot` |
 
-Если TrueConf Server на **этом же ПК**, а не в интернете, укажите:
+Если TrueConf Server на **этом же ПК**:
 
 ```env
 TRUECONF_SERVER=host.docker.internal
 ```
 
-(Windows/macOS Docker Desktop). На Linux иногда нужен IP хоста, например `172.17.0.1`.
+`host.docker.internal` проброшен в `docker-compose.yml` (в т.ч. на Linux).
 
-Для самоподписанного SSL на стенде:
+Для самоподписанного SSL:
 
 ```env
 TRUECONF_VERIFY_SSL=false
@@ -301,32 +314,30 @@ TRUECONF_VERIFY_SSL=false
 ### Полезные команды
 
 ```powershell
-# Логи
+# Логи обоих сервисов
 docker compose logs -f
 
-# Остановка
-docker compose down
-
-# Пересборка после изменений кода
-docker compose up -d --build
-
-# Только веб (без бота) — отдельный запуск
-docker compose run --rm -p 8080:8080 trueconf-admin python run_web.py
-
 # Только бот
-docker compose run --rm trueconf-admin python run.py
+docker compose logs -f bot
+
+# Только веб
+docker compose logs -f web
+
+docker compose down
+docker compose up -d --build
+docker compose ps
 ```
 
 ### Файлы
 
 | Файл | Назначение |
 |------|------------|
-| `Dockerfile` | Образ Python 3.12, `run_all.py` |
-| `docker-compose.yml` | Сервис, порт 8080, volume для `data/` |
+| `Dockerfile` | Python 3.12, CA-сертификаты, entrypoint |
+| `docker-compose.yml` | Сервисы `bot` + `web`, общий volume |
+| `scripts/docker_entrypoint.sh` | Запуск обоих процессов в одном контейнере (без compose) |
 | `requirements-docker.txt` | Зависимости без pytest |
-| `.dockerignore` | Исключает `.env`, `.venv`, `data/`, тесты |
 
-Секреты передаются только через `.env` (файл **не** копируется в образ).
+Секреты только через `.env` (не попадает в образ).
 
 ---
 
@@ -593,11 +604,13 @@ cd D:\TrueConfProject
 
 Смените `WEB_PORT` в `.env` или завершите процесс на порту. В Docker: `WEB_PORT=8081` в `.env` и `docker compose up -d`.
 
-### Docker: бот не подключается к TrueConf
+### Docker: сайт открывается, бот не отвечает
 
-- Проверьте `TRUECONF_SERVER` — с контейнера должен открываться HTTPS сервера (`host.docker.internal` для локального стенда).
-- `docker compose logs -f` — ошибки WebSocket или API.
-- Убедитесь, что `.env` смонтирован (`env_file` в compose).
+1. `docker compose logs -f bot` — ошибки WebSocket, логин/пароль, lock.
+2. `TRUECONF_SERVER` должен быть достижим **из контейнера** (не `127.0.0.1` хоста — для локального стенда `host.docker.internal`).
+3. `TRUECONF_VERIFY_SSL=false` для самоподписанного сертификата.
+4. Пересоберите после обновления: `docker compose down && docker compose up -d --build`.
+5. Один бот: не запускайте параллельно `run.py` на хосте и контейнер `bot`.
 
 ### Веб не синхронизируется с ботом
 

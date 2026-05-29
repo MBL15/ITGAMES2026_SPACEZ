@@ -77,14 +77,21 @@ class BotApplication:
         self._scheduler.start()
 
         logger.info(
-            "Bot started | server=%s | admin=%s | reports=%s",
+            "Bot starting | server=%s | admin=%s | reports=%s | verify_ssl=%s",
             settings.server,
             settings.admin_login,
             state.hourly_reports_enabled,
+            settings.verify_ssl,
         )
 
         try:
             await bot.run()
+        except Exception:
+            logger.exception(
+                "Messenger bot stopped (check TRUECONF_SERVER, bot login/password, "
+                "and network from container to TrueConf WebSocket)"
+            )
+            raise
         finally:
             if self._scheduler:
                 self._scheduler.stop()
@@ -108,6 +115,9 @@ def main() -> None:
         logger.info("Stopped by user")
     except ValueError as exc:
         logger.error("%s", exc)
+        sys.exit(1)
+    except Exception:
+        logger.exception("Bot failed to start")
         sys.exit(1)
 
 

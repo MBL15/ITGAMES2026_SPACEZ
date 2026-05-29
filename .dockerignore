@@ -10,7 +10,6 @@ data/
 .gitignore
 *.md
 tests/
-scripts/
 start_*.bat
 start_*.ps1
 Dockerfile

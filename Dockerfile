@@ -10,9 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WEB_HOST=0.0.0.0 \
     WEB_PORT=8080
 
-# libmagic — file type detection for python-trueconf-bot on Linux
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libmagic1 \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        libmagic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-docker.txt requirements.txt
@@ -21,13 +22,13 @@ RUN pip install --upgrade pip \
 
 COPY bot/ bot/
 COPY run.py run_web.py run_all.py ./
-
-RUN mkdir -p /app/data
+COPY scripts/docker_entrypoint.sh /entrypoint.sh
+COPY scripts/docker_preflight.py scripts/docker_preflight.py
+RUN chmod +x /entrypoint.sh \
+    && mkdir -p /app/data
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=45s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)"
-
-# Bot (WebSocket) + web dashboard in one container
+ENTRYPOINT ["/entrypoint.sh"]
+# docker compose overrides with: python run.py / python run_web.py
 CMD ["python", "run_all.py"]
