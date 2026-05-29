@@ -116,7 +116,14 @@ def main() -> None:
     except ValueError as exc:
         logger.error("%s", exc)
         sys.exit(1)
-    except Exception:
+    except Exception as exc:
+        if exc.__class__.__name__ == "InvalidGrantError":
+            logger.error(
+                "Неверный логин или пароль бота (TRUECONF_BOT_LOGIN / TRUECONF_BOT_PASSWORD). "
+                "Проверьте .env и Chatbot Connector на сервере. "
+                "Диагностика: .venv\\Scripts\\python.exe scripts\\check_bot_auth.py"
+            )
+            sys.exit(1)
         logger.exception("Bot failed to start")
         sys.exit(1)
 

@@ -19,14 +19,8 @@ def main() -> None:
     setup_logging()
     logger.info("Starting bot and web as separate processes (recommended for stability)")
 
-    web = subprocess.Popen(
-        [sys.executable, "run_web.py"],
-        name="web-dashboard",
-    )
-    bot = subprocess.Popen(
-        [sys.executable, "run.py"],
-        name="messenger-bot",
-    )
+    web = subprocess.Popen([sys.executable, "run_web.py"])
+    bot = subprocess.Popen([sys.executable, "run.py"])
     logger.info("web pid=%s | bot pid=%s", web.pid, bot.pid)
     logger.info("Web dashboard: http://127.0.0.1:8080")
 
